@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Websity Audit Dashboard</title>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<!-- html2pdf -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+<style>
+:root{
+  --bg: #f3f6fb;
+  --card:#fff;
+  --muted:#6b7280;
+  --accent1:#5b21b6; /* purple */
+  --accent2:#06b6d4; /* cyan */
+  --danger:#ef4444;
+  --warning:#f59e0b;
+  --success:#10b981;
+  --glass: rgba(255,255,255,0.7);
+}
+
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial; background:linear-gradient(180deg,#eef2ff 0%,var(--bg) 40%); color:#0f172a;}
+
+/* layout */
+.app {
+  display:flex;
+  min-height:100vh;
+}
+
+/* sidebar */
+.sidebar {
+  width:260px;
+  background: linear-gradient(180deg, rgba(91,33,182,0.95), rgba(6,182,212,0.95));
+  color:#fff;
+  padding:24px;
+  display:flex;
+  flex-direction:column;
+  gap:18px;
+}
+.brand{ font-weight:700; font-size:18px; display:flex; gap:10px; align-items:center; }
+.brand .logo {
+  width:36px; height:36px; background:white; border-radius:8px; display:flex; align-items:center; justify-content:center; color:var(--accent1); font-weight:800;
+}
+.nav { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
+.nav a { color:rgba(255,255,255,0.95); text-decoration:none; padding:8px 10px; border-radius:8px; display:flex; gap:8px; align-items:center; }
+.nav a.active{ background: rgba(255,255,255,0.08); }
+
+/* main */
+.main {
+  flex:1;
+  padding:20px 28px;
+  overflow:auto;
+}
+
+/* top bar */
+.topbar { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:18px; }
+.left-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.input-url { width:520px; max-width:60vw; display:flex; gap:8px; align-items:center; }
+.input-url input { padding:10px 12px; border-radius:8px; border:1px solid #e6eef8; width:100%; background:#fff; }
+.btn { background:linear-gradient(90deg,var(--accent1),var(--accent2)); color:white; border:none; padding:10px 14px; border-radius:8px; cursor:pointer; font-weight:600;}
+.btn.ghost { background:transparent; border:1px solid #e6eef8; color:var(--muted); }
+
+/* options */
+.options { display:flex; gap:12px; align-items:center; }
+.small { font-size:13px; color:var(--muted); }
+
+/* dashboard top widgets */
+.widgets { display:flex; gap:16px; margin-bottom:18px; flex-wrap:wrap; }
+.card { background:var(--card); border-radius:12px; padding:16px; box-shadow:0 6px 18px rgba(12,18,40,0.06); min-width:0; }
+
+/* big health card */
+.health {
+  display:flex; gap:20px; align-items:center; flex: 0 1 380px;
+}
+.gauge-wrap { width:140px; height:140px; display:flex; align-items:center; justify-content:center; position:relative; }
+.health .meta { display:flex; flex-direction:column; gap:8px; }
+
+/* tiles */
+.tiles { display:flex; gap:12px; align-items:center; }
+.tile { padding:12px 14px; border-radius:10px; display:flex; gap:12px; align-items:center; min-width:160px; }
+
+/* charts area */
+.charts { display:flex; gap:16px; margin-top:12px; flex-wrap:wrap; }
+.charts .chart-card { flex:1 1 380px; }
+
+/* two-column layout for lists/cards */
+.row { display:flex; gap:16px; align-items:flex-start; margin-top:16px; flex-wrap:wrap; }
+.col-2 { flex:1; min-width:320px; }
+.col-3 { flex:1.5; min-width:360px; }
+
+/* issues list */
+.issues { display:flex; flex-direction:column; gap:12px; }
+.issue { display:flex; gap:12px; align-items:flex-start; padding:12px; border-radius:10px; border:1px solid #eef2ff; }
+.issue .sev { width:8px; height:8px; border-radius:2px; margin-top:6px; }
+.sev.high { background:var(--danger); } .sev.medium{background:var(--warning);} .sev.low{background:var(--success);}
+
+.issue .content { flex:1; }
+.issue h4 { margin:0 0 6px; font-size:15px; }
+.issue p{ margin:0; color:var(--muted); font-size:13px; }
+
+/* pages list (masonry-like) */
+.pages { column-count: 2; column-gap: 16px; }
+@media (max-width: 1000px){ .pages { column-count:1; } }
+.page-card { display:inline-block; width:100%; background:#fff; margin:0 0 16px; padding:12px; border-radius:10px; border:1px solid #eef2ff; }
+.page-meta { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+.page-meta .title { font-weight:700; color:#0f172a; }
+.badge { padding:6px 8px; border-radius:8px; background:#f1f5f9; font-weight:600; font-size:12px; }
+
+/* footer area */
+.footer { margin-top:30px; color:var(--muted); font-size:13px; }
+
+/* responsiveness */
+@media (max-width: 900px){
+  .sidebar{ display:none; }
+  .input-url { width:100%; }
+  .topbar { flex-direction:column; align-items:stretch; gap:10px; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><div class="logo">SD</div> SiteDoctor</div>
+    <nav class="nav">
+      <a class="active" href="#">Audit Overview</a>
+      <a href="#">Issues</a>
+      <a href="#">Pages</a>
+      <a href="#">Reports</a>
+      <a href="#">Settings</a>
+    </nav>
+
+    <div style="margin-top:auto; font-size:13px; opacity:0.95;">
+      <div style="margin-bottom:6px;">Run quick audit</div>
+      <div style="display:flex; gap:8px;">
+        <button id="sidebarRun" class="btn" style="flex:1">Run</button>
+        <button id="sidebarExport" class="btn ghost">Export</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div class="left-controls">
+        <div class="input-url">
+          <input id="seedUrl" placeholder="https://example.com — enter site to crawl" />
+          <button id="startBtn" class="btn">Start Audit</button>
+          <button id="stopBtn" class="btn ghost" style="display:none">Stop</button>
+        </div>
+        <div class="options small">
+          <label><input type="checkbox" id="internalOnly"> Internal links only</label>
+        </div>
+        <div class="options small">
+          <label>Max pages:
+            <select id="maxPages">
+              <option>25</option><option selected>100</option><option>250</option><option>500</option>
+            </select>
+          </label>
+        </div>
+        <div class="options small">
+          <label>Concurrency:
+            <select id="concurrency">
+              <option>3</option><option selected>8</option><option>16</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:10px; align-items:center;">
+        <div style="text-align:right;">
+          <div style="font-size:12px; color:var(--muted)">Last run</div>
+          <div id="lastRun" style="font-weight:700">Never</div>
+        </div>
+        <button id="exportPDF" class="btn ghost">Download Report</button>
+      </div>
+    </div>
+
+    <!-- widgets -->
+    <section class="widgets">
+      <div class="card health" style="flex:0 1 420px;">
+        <div class="gauge-wrap">
+          <canvas id="healthGauge" width="140" height="140"></canvas>
+          <div style="position:absolute; text-align:center;">
+            <div id="healthScore" style="font-weight:800; font-size:22px">—</div>
+            <div style="font-size:12px; color:var(--muted)">Site Health</div>
+          </div>
+        </div>
+        <div class="meta">
+          <div style="display:flex; gap:10px;">
+            <div class="tile"><div style="font-size:12px;color:var(--muted)">Pages</div><div style="font-weight:800" id="statPages">0</div></div>
+            <div class="tile"><div style="font-size:12px;color:var(--muted)">Errors</div><div style="font-weight:800;color:var(--danger)" id="statErrors">0</div></div>
+            <div class="tile"><div style="font-size:12px;color:var(--muted)">Warnings</div><div style="font-weight:800;color:var(--warning)" id="statWarn">0</div></div>
+            <div class="tile"><div style="font-size:12px;color:var(--muted)">Notices</div><div style="font-weight:800;color:var(--success)" id="statNotices">0</div></div>
+          </div>
+          <div style="color:var(--muted); font-size:13px; margin-top:8px">Quick summary & recommendations</div>
+        </div>
+      </div>
+
+      <div class="card tile" style="flex:1 1 240px;">
+        <div style="font-size:12px;color:var(--muted)">Crawl Progress</div>
+        <canvas id="progressLine" height="120"></canvas>
+      </div>
+
+      <div class="card tile" style="flex:0 1 260px;">
+        <div style="font-size:12px;color:var(--muted)">Issue Distribution</div>
+        <canvas id="distDonut" width="200" height="120"></canvas>
+      </div>
+    </section>
+
+    <!-- main rows: issues and pages -->
+    <div class="row">
+      <div class="col-2">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 style="margin:0">Top Issues</h3>
+            <div style="display:flex;gap:8px;">
+              <select id="filterSeverity">
+                <option value="">All severities</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+              <button id="clearIssues" class="btn ghost">Clear</button>
+            </div>
+          </div>
+
+          <div id="issuesList" class="issues" style="margin-top:12px; max-height:520px; overflow:auto"></div>
+        </div>
+      </div>
+
+      <div class="col-3">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h3 style="margin:0">Crawled Pages</h3>
+            <div style="display:flex; gap:8px;">
+              <input id="searchPages" placeholder="Search pages..." style="padding:8px 10px; border-radius:8px; border:1px solid #eef2ff" />
+            </div>
+          </div>
+
+          <div id="pagesContainer" class="pages"></div>
+        </div>
+      </div>
+    </div>
+
+    
+  </main>
+</div>
+
+<script>
+/* -------------------------
+  Utility & crawl/audit logic
+   - client-side BFS crawler (limited)
+   - parse, collect issues, batched broken link checks
+--------------------------*/
+
+/* WARNING: Browser limitations apply: CORS, timeouts, and JS-rendered pages may not be fully crawled.
+   For large/accurate audits use a server-side crawler.
+*/
+
+const state = {
+  pages: {},         // url -> page data
+  queue: [],         // crawling queue
+  visited: new Set(),
+  stats: {pages:0, errors:0, warnings:0, notices:0},
+  progressSeries: [], // for line chart
+  running: false,
+  stopRequested: false
+};
+
+/* -- cheap CORS proxy (optional) - you can change to your own proxy */
+const CORS_PROXY = "https://corsproxy.io/?"; // works for demo (may rate-limit)
+
+/* fetch HTML with timeout & CORS fallback */
+async function fetchHTML(url, useProxy=true, timeoutMs=10000){
+  try{
+    const controller = new AbortController();
+    const t = setTimeout(()=>controller.abort(), timeoutMs);
+    const res = await fetch(useProxy ? CORS_PROXY + encodeURIComponent(url) : url, { signal: controller.signal });
+    clearTimeout(t);
+    if(!res.ok) throw new Error('Fetch failed: ' + res.status);
+    const txt = await res.text();
+    return txt;
+  }catch(err){
+    // try without proxy (may fail due to CORS)
+    if(useProxy){
+      try{
+        const controller2 = new AbortController();
+        const t2 = setTimeout(()=>controller2.abort(), timeoutMs);
+        const res2 = await fetch(url, { signal: controller2.signal });
+        clearTimeout(t2);
+        if(!res2.ok) throw new Error('Fetch failed: ' + res2.status);
+        return await res2.text();
+      }catch(e2){
+        // final fallback: return empty — we'll mark as unreachable
+        console.warn('fetchHTML failed for', url, err, e2);
+        return "";
+      }
+    } else {
+      console.warn('fetchHTML failed for', url, err);
+      return "";
+    }
+  }
+}
+
+/* parse HTML (title, meta desc, headings, images, links) */
+function parseHTML(html, base){
+  if(!html) return null;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const title = (doc.querySelector('title')?.innerText || '').trim();
+  const metaDescription = doc.querySelector("meta[name='description']")?.content || "";
+  const hCounts = {
+    h1: doc.querySelectorAll('h1').length,
+    h2: doc.querySelectorAll('h2').length,
+    h3: doc.querySelectorAll('h3').length
+  };
+  const imgs = Array.from(doc.querySelectorAll('img')).map(i=>{
+    return { src: resolveUrl(i.getAttribute('src')||'', base), alt: (i.getAttribute('alt')||'').trim() };
+  });
+  const anchors = Array.from(doc.querySelectorAll('a')).map(a=>{
+    return resolveUrl(a.getAttribute('href')||'', base);
+  }).filter(Boolean);
+
+  return { title, metaDescription, hCounts, imgs, anchors };
+}
+
+/* resolve relative URL to absolute */
+function resolveUrl(href, base){
+  try{
+    if(!href) return "";
+    // ignore anchors and javascript: and mailto: and tel: and file:
+    if(href.startsWith('javascript:') || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('file:')) return href;
+    return new URL(href, base).toString();
+  }catch(e){
+    return "";
+  }
+}
+
+/* detect tech (simple) */
+function detectTech(html){
+  const lower = (html||'').toLowerCase();
+  const cms = lower.includes('wp-content') ? 'WordPress' : lower.includes('shopify') ? 'Shopify' : 'Unknown';
+  const libs = [];
+  if(lower.includes('jquery')) libs.push('jQuery');
+  if(lower.includes('react')) libs.push('React');
+  return { cms, libs: libs.join(',') || 'None' };
+}
+
+/* batched HEAD check for broken links — CORS-safe & timeouts */
+async function checkLinksBatch(urls, batchSize=10, timeoutMs=7000){
+  const broken = [];
+  const ok = [];
+  for(let i=0;i<urls.length;i+=batchSize){
+    const batch = urls.slice(i, i+batchSize);
+    const promises = batch.map(async u=>{
+      // only HTTP(S)
+      if(!(u.startsWith('http://')||u.startsWith('https://'))) return {u, ok:false, reason:'non-http'};
+      try{
+        const controller = new AbortController();
+        const t = setTimeout(()=>controller.abort(), timeoutMs);
+        const res = await fetch(u, { method:'HEAD', signal: controller.signal, mode:'no-cors' });
+        clearTimeout(t);
+        // note: mode:no-cors will often return opaque responses; treat opaque as ok
+        if(res && (res.status >=200 && res.status < 400)) { ok.push(u); return {u, ok:true}; }
+        // opaque responses or non-ok statuses
+        // Some servers block HEAD; try GET fallback for small response
+        try{
+          const controller2 = new AbortController();
+          const t2 = setTimeout(()=>controller2.abort(), timeoutMs);
+          const res2 = await fetch(u, { method:'GET', signal: controller2.signal });
+          clearTimeout(t2);
+          if(res2 && (res2.status >=200 && res2.status < 400)) { ok.push(u); return {u, ok:true}; }
+          broken.push(u); return {u, ok:false, reason:'status:'+res2.status};
+        }catch(e2){
+          // if GET fails due CORS, assume reachable (opaque) — do not count as broken
+          console.warn('GET fallback failed (CORS?):', u, e2);
+          ok.push(u); return {u, ok:true, reason:'opaque-or-cors'};
+        }
+      }catch(err){
+        // fetch failed (timeout/network) — mark broken
+        console.warn('HEAD failed for', u, err);
+        broken.push(u); return {u, ok:false, reason:'error'};
+      }
+    });
+    await Promise.all(promises);
+  }
+  return {ok, broken};
+}
+
+/* compute health score based on weighted issues */
+function computeHealth(stats){
+  // base 100, subtract weights
+  // errors weight 5, warnings 2, notices 1 per unit normalized by pages
+  const pages = Math.max(1, stats.pages);
+  const penalty = (stats.errors * 5 + stats.warnings * 2 + stats.notices * 1) / Math.sqrt(pages);
+  const score = Math.max(5, Math.round(100 - penalty));
+  return score;
+}
+
+/* UI / charts setup */
+let healthGaugeChart = null;
+let progressLineChart = null;
+let distDonutChart = null;
+function initCharts(){
+  // health gauge (doughnut used as gauge)
+  const ctx = document.getElementById('healthGauge').getContext('2d');
+  if(healthGaugeChart) healthGaugeChart.destroy();
+  healthGaugeChart = new Chart(ctx, {
+    type:'doughnut',
+    data:{
+      labels:['Health','Remaining'],
+      datasets:[{data:[0,100], backgroundColor:[getComputedStyle(document.documentElement).getPropertyValue('--accent1')||'#5b21b6','#e6eef8'], cutout:'70%'}]
+    },
+    options:{ plugins:{legend:{display:false}}, circumference:180, rotation: -90 }
+  });
+
+  // progress line
+  const ctx2 = document.getElementById('progressLine').getContext('2d');
+  if(progressLineChart) progressLineChart.destroy();
+  progressLineChart = new Chart(ctx2, {
+    type:'line',
+    data:{ labels:[], datasets:[{label:'Pages Crawled', data:[], fill:true, tension:0.3}]},
+    options:{ plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}} }
+  });
+
+  // distribution donut
+  const ctx3 = document.getElementById('distDonut').getContext('2d');
+  if(distDonutChart) distDonutChart.destroy();
+  distDonutChart = new Chart(ctx3, {
+    type:'doughnut',
+    data:{ labels:['Errors','Warnings','Notices'], datasets:[{data:[0,0,0], backgroundColor:['#ef4444','#f59e0b','#10b981']}] },
+    options:{ plugins:{legend:{position:'bottom'}} }
+  });
+}
+
+/* UI update helpers */
+function updateStatsUI(){
+  document.getElementById('statPages').innerText = state.stats.pages;
+  document.getElementById('statErrors').innerText = state.stats.errors;
+  document.getElementById('statWarn').innerText = state.stats.warnings;
+  document.getElementById('statNotices').innerText = state.stats.notices;
+  const score = computeHealth(state.stats);
+  document.getElementById('healthScore').innerText = score + '%';
+  // update gauge
+  healthGaugeChart.data.datasets[0].data = [score, 100-score];
+  healthGaugeChart.update();
+  // update donut
+  distDonutChart.data.datasets[0].data = [state.stats.errors, state.stats.warnings, state.stats.notices];
+  distDonutChart.update();
+
+  // progress line time series add
+  const t = new Date().toLocaleTimeString();
+  state.progressSeries.push({t, pages: state.stats.pages});
+  if(state.progressSeries.length > 30) state.progressSeries.shift();
+  progressLineChart.data.labels = state.progressSeries.map(s=>s.t);
+  progressLineChart.data.datasets[0].data = state.progressSeries.map(s=>s.pages);
+  progressLineChart.update();
+}
+
+/* render issues by severity grouped (Top issues) */
+function renderIssues(filterSeverity=''){
+  const container = document.getElementById('issuesList');
+  container.innerHTML = '';
+  // accumulate issues across pages
+  const issuesMap = {}; // key -> {severity, title, occurrences:[]}
+  for(const [url, data] of Object.entries(state.pages)){
+    if(!data) continue;
+    // errors: missing title/meta, many broken links on page
+    if(!data.title) {
+      const k='missing-title';
+      issuesMap[k] = issuesMap[k]||{severity:'high', title:'Missing Title Tag', occurrences:[]};
+      issuesMap[k].occurrences.push(url);
+    }
+    if(!data.metaDescription) {
+      const k='missing-meta';
+      issuesMap[k] = issuesMap[k]||{severity:'medium', title:'Missing Meta Description', occurrences:[]};
+      issuesMap[k].occurrences.push(url);
+    }
+    if(data.imgsMissingAlt && data.imgsMissingAlt.length > 0){
+      const k='missing-alt';
+      issuesMap[k] = issuesMap[k]||{severity:'medium', title:'Images missing ALT', occurrences:[]};
+      issuesMap[k].occurrences.push(url + ' (' + data.imgsMissingAlt.length + ')');
+    }
+    if(data.brokenLinks && data.brokenLinks.length > 0){
+      const k='broken-links';
+      issuesMap[k] = issuesMap[k]||{severity:'high', title:'Broken Links', occurrences:[]};
+      issuesMap[k].occurrences.push(url + ' (' + data.brokenLinks.length + ')');
+    }
+  }
+
+  // sort issues by severity & count
+  const order = {high:0, medium:1, low:2};
+  const issuesArr = Object.values(issuesMap).map(i=>i).sort((a,b)=>{
+    if(order[a.severity] !== order[b.severity]) return order[a.severity] - order[b.severity];
+    return b.occurrences.length - a.occurrences.length;
+  });
+
+  for(const issue of issuesArr){
+    if(filterSeverity && issue.severity !== filterSeverity) continue;
+    const el = document.createElement('div');
+    el.className = 'issue';
+    el.innerHTML = `
+      <div class="sev ${issue.severity === 'high' ? 'high' : issue.severity==='medium' ? 'medium' : 'low'}"></div>
+      <div class="content"><h4>${issue.title} <small style="color:${issue.severity==='high'? 'var(--danger)': issue.severity==='medium'? 'var(--warning)': 'var(--success)'}">[${issue.severity}]</small></h4>
+        <p>${issue.occurrences.slice(0,5).map(o=>'<div style="font-size:13px;color:var(--muted);margin-top:6px;">'+o+'</div>').join('')}</p>
+      </div>
+    `;
+    container.appendChild(el);
+  }
+
+  if(issuesArr.length === 0){
+    container.innerHTML = '<div style="color:var(--muted)">No issues found yet.</div>';
+  }
+}
+
+/* render pages in pages container */
+function renderPages(filterText=''){
+  const container = document.getElementById('pagesContainer');
+  container.innerHTML = '';
+  const pages = Object.entries(state.pages).filter(([u,d])=> d !== null && (!filterText || u.includes(filterText) || (d.title && d.title.toLowerCase().includes(filterText.toLowerCase()))));
+  pages.forEach(([url, data])=>{
+    const card = document.createElement('div');
+    card.className = 'page-card';
+    const errors = (data.brokenLinks?.length||0) + (data.missingTitle?1:0) + (data.missingMeta?1:0);
+    card.innerHTML = `
+      <div class="page-meta">
+        <div>
+          <div class="title">${data.title || '(no title)'}</div>
+          <div style="font-size:12px;color:var(--muted)">${url}</div>
+        </div>
+        <div style="text-align:right">
+          <div class="badge">Issues: ${errors}</div>
+          <div style="margin-top:8px; font-size:12px; color:var(--muted)">${data.imgs||0} imgs</div>
+        </div>
+      </div>
+      <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+        ${data.missingTitle?'<div style="padding:6px;border-radius:6px;background:#fff4f4;color:var(--danger);font-size:12px;">Missing title</div>':''}
+        ${data.missingMeta?'<div style="padding:6px;border-radius:6px;background:#fffaf1;color:var(--warning);font-size:12px;">Missing meta</div>':''}
+        ${data.imgsMissingAlt && data.imgsMissingAlt.length?'<div style="padding:6px;border-radius:6px;background:#f0fff4;color:var(--success);font-size:12px;">Images without ALT: '+data.imgsMissingAlt.length+'</div>':''}
+        ${data.brokenLinks && data.brokenLinks.length?'<div style="padding:6px;border-radius:6px;background:#fff4f4;color:var(--danger);font-size:12px;">Broken links: '+data.brokenLinks.length+'</div>':''}
+      </div>
+    `;
+    container.appendChild(card);
+  });
+  if(pages.length===0) container.innerHTML = '<div style="color:var(--muted)">No pages crawled yet.</div>';
+}
+
+/* main crawl + audit logic */
+async function auditSite(seedUrl, opts={maxPages:100, concurrency:8, internalOnly:true}){
+  // reset state
+  state.pages = {};
+  state.queue = [];
+  state.visited = new Set();
+  state.stats = {pages:0, errors:0, warnings:0, notices:0};
+  state.progressSeries = [];
+  state.running = true;
+  state.stopRequested = false;
+
+  document.getElementById('startBtn').style.display='none';
+  document.getElementById('stopBtn').style.display='inline-block';
+  document.getElementById('lastRun').innerText = 'Running...';
+
+  // normalize seed
+  try{ seedUrl = new URL(seedUrl).toString(); }catch(e){ alert('Invalid URL'); state.running=false; return; }
+
+  state.queue.push(seedUrl);
+  // BFS crawl with concurrency
+  const concurrency = Number(opts.concurrency) || 8;
+  const maxPages = Number(opts.maxPages) || 100;
+  const internalOnly = !!opts.internalOnly;
+
+  const origin = new URL(seedUrl).origin;
+
+  // worker function
+  async function worker(){
+    while(state.queue.length && state.running && state.stats.pages < maxPages && !state.stopRequested){
+      const url = state.queue.shift();
+      if(!url) break;
+      if(state.visited.has(url)) continue;
+      state.visited.add(url);
+
+      // fetch html (proxy attempt first)
+      const html = await fetchHTML(url, true, 9000);
+      if(html === "") {
+        // unreachable page - store minimal info and count as notice
+        state.pages[url] = { title:'(unreachable)', metaDescription:'', hCounts:{}, imgs:0, imgsMissingAlt:[], anchors:[], brokenLinks:[] , missingTitle:false, missingMeta:false};
+        state.stats.notices += 1;
+        state.stats.pages = Object.keys(state.pages).length;
+        updateStatsUI();
+        renderIssues(document.getElementById('filterSeverity').value);
+        renderPages(document.getElementById('searchPages').value);
+        continue;
+      }
+
+      const parsed = parseHTML(html, url);
+      const tech = detectTech(html);
+
+      // collect page-level issues
+      const missingTitle = !parsed.title;
+      const missingMeta = !parsed.metaDescription;
+      const imgsMissingAlt = parsed.imgs.filter(i=>!i.alt).map(i=>i.src).filter(Boolean);
+      const anchors = parsed.anchors;
+
+      // enqueue internal links
+      for(const a of anchors){
+        if(!a) continue;
+        if(internalOnly){
+          if(a.startsWith(origin) && !state.visited.has(a) && !state.queue.includes(a) && state.queue.length + state.stats.pages < maxPages) state.queue.push(a);
+        }else{
+          if(!state.visited.has(a) && !state.queue.includes(a) && state.queue.length + state.stats.pages < maxPages) state.queue.push(a);
+        }
+      }
+
+      // broken link check (check only http/https anchors)
+      const httpAnchors = anchors.filter(l => l && (l.startsWith('http://') || l.startsWith('https://')));
+      // use batched check (small batches)
+      const {broken} = await checkLinksBatch(httpAnchors, Math.max(6, Math.floor(concurrency/2)), 6000);
+
+      // store
+      state.pages[url] = {
+        title: parsed.title || '',
+        metaDescription: parsed.metaDescription || '',
+        hCounts: parsed.hCounts,
+        imgs: parsed.imgs.length,
+        imgsMissingAlt,
+        anchors,
+        brokenLinks: broken,
+        missingTitle,
+        missingMeta,
+        tech
+      };
+
+      // update stats
+      if(missingTitle) state.stats.errors += 1;
+      if(missingMeta) state.stats.warnings += 1;
+      if(imgsMissingAlt.length) state.stats.warnings += Math.min(3, imgsMissingAlt.length);
+      if(broken.length) state.stats.errors += broken.length;
+
+      state.stats.pages = Object.keys(state.pages).length;
+      updateStatsUI();
+      renderIssues(document.getElementById('filterSeverity').value);
+      renderPages(document.getElementById('searchPages').value);
+
+      // stop early if requested
+      if(state.stats.pages >= maxPages) break;
+    }
+  }
+
+  // spawn workers (limited concurrency)
+  const workers = [];
+  for(let i=0;i<concurrency;i++){ workers.push(worker()); }
+  await Promise.all(workers);
+
+  state.running = false;
+  document.getElementById('startBtn').style.display='inline-block';
+  document.getElementById('stopBtn').style.display='none';
+  document.getElementById('lastRun').innerText = new Date().toLocaleString();
+  // final UI refresh
+  updateStatsUI();
+  renderIssues();
+  renderPages();
+}
+
+/* Init UI and event handlers */
+initCharts();
+updateStatsUI();
+renderIssues();
+renderPages();
+
+document.getElementById('startBtn').addEventListener('click', async ()=>{
+  const seed = document.getElementById('seedUrl').value.trim();
+  if(!seed) return alert('Please enter a URL to audit.');
+  const maxPages = Number(document.getElementById('maxPages').value);
+  const concurrency = Number(document.getElementById('concurrency').value);
+  const internalOnly = document.getElementById('internalOnly').checked;
+  // reset UI
+  state.pages = {};
+  state.queue = [];
+  state.visited = new Set();
+  state.stats = {pages:0, errors:0, warnings:0, notices:0};
+  state.progressSeries = [];
+  updateStatsUI();
+  document.getElementById('pagesContainer').innerHTML = '';
+  document.getElementById('issuesList').innerHTML = '';
+  await auditSite(seed, { maxPages, concurrency, internalOnly });
+});
+
+document.getElementById('stopBtn').addEventListener('click', ()=>{ state.stopRequested = true; document.getElementById('lastRun').innerText = 'Stopping...'; });
+
+document.getElementById('filterSeverity').addEventListener('change', (e)=> renderIssues(e.target.value));
+document.getElementById('clearIssues').addEventListener('click', ()=>{
+  state.pages = {}; state.stats = {pages:0, errors:0, warnings:0, notices:0};
+  updateStatsUI(); renderIssues(); renderPages();
+});
+document.getElementById('searchPages').addEventListener('input', (e)=> renderPages(e.target.value));
+
+document.getElementById('exportPDF').addEventListener('click', ()=>{
+  const el = document.querySelector('.main');
+  html2pdf().set({margin:0.5, filename:'site-audit-report.pdf', html2canvas:{scale:2}}).from(el).save();
+});
+document.getElementById('sidebarRun').addEventListener('click', ()=> document.getElementById('startBtn').click());
+document.getElementById('sidebarExport').addEventListener('click', ()=> document.getElementById('exportPDF').click());
+
+</script>
+
+</body>
+</html>
